@@ -25,21 +25,63 @@ const PUBLIC_FILES = new Set([
   '/styles.css',
   '/app.js',
   '/tips.js',
+  '/wordle.html',
+  '/wordle.css',
+  '/wordle.js',
+  '/wordle-dict.json',
   '/icon.svg',
   '/manifest.webmanifest',
   '/sw.js'
 ]);
 
-// ==================== IN-MEMORY PVP ROOMS ====================
+// ==================== WORDLE DICTIONARY ====================
+let WORDLE_ANSWERS = [];
+let WORDLE_VALID = new Set();
+
+try {
+  const rawDict = fs.readFileSync(path.join(ROOT, 'wordle-dict.json'), 'utf8');
+  const parsedDict = JSON.parse(rawDict);
+  WORDLE_ANSWERS = parsedDict.answers ? parsedDict.answers.split(' ') : [];
+  const allowed = parsedDict.allowed ? parsedDict.allowed.split(' ') : [];
+  WORDLE_VALID = new Set([...WORDLE_ANSWERS, ...allowed]);
+} catch (err) {
+  console.error('Failed to load wordle-dict.json:', err.message);
+}
+
+function evaluateWordleGuess(guess, target) {
+  const evals = Array(5).fill('absent');
+  const remaining = {};
+
+  for (let i = 0; i < 5; i++) {
+    if (guess[i] === target[i]) {
+      evals[i] = 'correct';
+    } else {
+      remaining[target[i]] = (remaining[target[i]] || 0) + 1;
+    }
+  }
+
+  for (let i = 0; i < 5; i++) {
+    if (evals[i] === 'correct') continue;
+    const ch = guess[i];
+    if (remaining[ch] > 0) {
+      evals[i] = 'present';
+      remaining[ch] -= 1;
+    }
+  }
+  return evals;
+}
+
+// ==================== SHARED ROOM HELPERS ====================
 const rooms = new Map();
+const wordleRooms = new Map();
 const VALID_OPS = new Set(['+', '-', '*', '/']);
 const ROOM_TTL_MS = 30 * 60 * 1000;
 const COUNTDOWN_MS = 2600;
 
-function generateRoomCode() {
+function generateRoomCode(mapRef) {
   for (let i = 0; i < 100; i++) {
     const code = String(crypto.randomInt(1000, 10000));
-    if (!rooms.has(code)) return code;
+    if (!mapRef.has(code)) return code;
   }
   return null;
 }
@@ -73,6 +115,18 @@ function formatDurationMs(format) {
   return 0;
 }
 
+function clearRoomTimers(room) {
+  if (room.countdownTimer) {
+    clearTimeout(room.countdownTimer);
+    room.countdownTimer = null;
+  }
+  if (room.endTimer) {
+    clearTimeout(room.endTimer);
+    room.endTimer = null;
+  }
+}
+
+// ==================== ARITHMETIC PVP ROOMS ====================
 function createEmptyPlayer(id, name, isHost) {
   return {
     id,
@@ -93,7 +147,7 @@ function createEmptyPlayer(id, name, isHost) {
 function publicRoomState(room) {
   return {
     code: room.code,
-    status: room.status, // 'waiting' | 'countdown' | 'playing' | 'finished'
+    status: room.status,
     config: room.config,
     seed: room.seed,
     countdownEndsAt: room.countdownEndsAt,
@@ -125,17 +179,6 @@ function broadcastRoom(room) {
     try {
       clientRes.write(payload);
     } catch (_) {}
-  }
-}
-
-function clearRoomTimers(room) {
-  if (room.countdownTimer) {
-    clearTimeout(room.countdownTimer);
-    room.countdownTimer = null;
-  }
-  if (room.endTimer) {
-    clearTimeout(room.endTimer);
-    room.endTimer = null;
   }
 }
 
@@ -228,6 +271,136 @@ function beginCountdown(room) {
   }, COUNTDOWN_MS);
 }
 
+// ==================== WORDLE PVP ROOMS ====================
+function createWordlePlayer(id, name, isHost) {
+  return {
+    id,
+    name,
+    isHost,
+    connected: true,
+    guesses: [], // { word, evals }
+    solved: false,
+    finished: false,
+    elapsedMs: 0,
+    rematchReady: false
+  };
+}
+
+function publicWordleRoomState(room, viewerPlayerId = null) {
+  const isFinished = room.status === 'finished';
+  return {
+    code: room.code,
+    status: room.status, // 'waiting' | 'countdown' | 'playing' | 'finished'
+    countdownEndsAt: room.countdownEndsAt,
+    startedAt: room.startedAt,
+    winnerId: room.winnerId,
+    winReason: room.winReason,
+    secretWord: isFinished ? room.secretWord : null,
+    serverNow: Date.now(),
+    players: room.players.map((p) => {
+      const showWords = isFinished || (viewerPlayerId && p.id === viewerPlayerId);
+      return {
+        id: p.id,
+        name: p.name,
+        isHost: p.isHost,
+        connected: p.connected,
+        solved: p.solved,
+        finished: p.finished,
+        elapsedMs: p.elapsedMs,
+        rematchReady: p.rematchReady,
+        guessCount: p.guesses.length,
+        evalGrid: p.guesses.map((g) => g.evals),
+        guesses: showWords ? p.guesses : []
+      };
+    })
+  };
+}
+
+function broadcastWordleRoom(room) {
+  for (const client of room.clients) {
+    try {
+      const payload = `event: room\ndata: ${JSON.stringify(publicWordleRoomState(room, client.playerId))}\n\n`;
+      client.res.write(payload);
+    } catch (_) {}
+  }
+}
+
+function finalizeWordleMatch(room, forcedWinnerId = null, reason = 'completed') {
+  if (room.status === 'finished') return;
+  clearRoomTimers(room);
+  room.status = 'finished';
+  room.updatedAt = Date.now();
+
+  if (forcedWinnerId) {
+    room.winnerId = forcedWinnerId;
+    room.winReason = reason;
+    broadcastWordleRoom(room);
+    return;
+  }
+
+  const [p1, p2] = room.players;
+  if (!p1 || !p2) {
+    room.winnerId = p1 ? p1.id : null;
+    room.winReason = 'opponent_left';
+    broadcastWordleRoom(room);
+    return;
+  }
+
+  if (p1.solved && !p2.solved) {
+    room.winnerId = p1.id;
+    room.winReason = 'solved';
+  } else if (p2.solved && !p1.solved) {
+    room.winnerId = p2.id;
+    room.winReason = 'solved';
+  } else if (p1.solved && p2.solved) {
+    if (p1.guesses.length !== p2.guesses.length) {
+      room.winnerId = p1.guesses.length < p2.guesses.length ? p1.id : p2.id;
+      room.winReason = 'fewer_guesses';
+    } else if (p1.elapsedMs !== p2.elapsedMs) {
+      room.winnerId = p1.elapsedMs < p2.elapsedMs ? p1.id : p2.id;
+      room.winReason = 'faster_time';
+    } else {
+      room.winnerId = null;
+      room.winReason = 'tie';
+    }
+  } else {
+    room.winnerId = null;
+    room.winReason = 'both_missed';
+  }
+  broadcastWordleRoom(room);
+}
+
+function beginWordleCountdown(room) {
+  clearRoomTimers(room);
+  const idx = WORDLE_ANSWERS.length ? crypto.randomInt(0, WORDLE_ANSWERS.length) : 0;
+  room.secretWord = WORDLE_ANSWERS[idx] || 'crane';
+  room.status = 'countdown';
+  room.winnerId = null;
+  room.winReason = null;
+  room.startedAt = null;
+  room.updatedAt = Date.now();
+
+  room.players.forEach((p) => {
+    p.guesses = [];
+    p.solved = false;
+    p.finished = false;
+    p.elapsedMs = 0;
+    p.rematchReady = false;
+  });
+
+  room.countdownEndsAt = Date.now() + COUNTDOWN_MS;
+  broadcastWordleRoom(room);
+
+  room.countdownTimer = setTimeout(() => {
+    room.countdownTimer = null;
+    if (!wordleRooms.has(room.code) || room.players.length < 2) return;
+    room.status = 'playing';
+    room.startedAt = Date.now();
+    room.updatedAt = room.startedAt;
+    broadcastWordleRoom(room);
+  }, COUNTDOWN_MS);
+}
+
 // Heartbeat & GC for expired rooms
 setInterval(() => {
   const now = Date.now();
@@ -242,6 +415,20 @@ setInterval(() => {
     if (room.clients.size === 0 && now - room.updatedAt > ROOM_TTL_MS) {
       clearRoomTimers(room);
       rooms.delete(code);
+    }
+  }
+
+  for (const [code, room] of wordleRooms.entries()) {
+    for (const client of room.clients) {
+      try {
+        client.res.write(': ping\n\n');
+      } catch (_) {
+        room.clients.delete(client);
+      }
+    }
+    if (room.clients.size === 0 && now - room.updatedAt > ROOM_TTL_MS) {
+      clearRoomTimers(room);
+      wordleRooms.delete(code);
     }
   }
 }, 15000).unref();
@@ -277,13 +464,210 @@ function readJsonBody(req) {
   });
 }
 
+async function handleWordleApi(req, res, urlObj) {
+  const pathname = urlObj.pathname;
+
+  if (req.method === 'POST' && pathname === '/api/wordle/create') {
+    const body = await readJsonBody(req);
+    const code = generateRoomCode(wordleRooms);
+    if (!code) return sendJson(res, 503, { error: 'Rooms temporarily full. Please try again.' });
+
+    const playerId = crypto.randomUUID();
+    const room = {
+      code,
+      status: 'waiting',
+      secretWord: null,
+      countdownEndsAt: null,
+      startedAt: null,
+      winnerId: null,
+      winReason: null,
+      players: [createWordlePlayer(playerId, sanitizeName(body.name, 'Host'), true)],
+      clients: new Set(),
+      countdownTimer: null,
+      endTimer: null,
+      updatedAt: Date.now()
+    };
+    wordleRooms.set(code, room);
+    return sendJson(res, 200, { playerId, room: publicWordleRoomState(room, playerId) });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/wordle/join') {
+    const body = await readJsonBody(req);
+    const code = String(body.code || '').trim();
+    const room = wordleRooms.get(code);
+    if (!room) return sendJson(res, 404, { error: 'Room not found. Check the 4-digit code.' });
+    if (room.players.length >= 2) return sendJson(res, 409, { error: 'This room already has 2 players.' });
+    if (room.status !== 'waiting') return sendJson(res, 409, { error: 'This Wordle duel has already started.' });
+
+    const playerId = crypto.randomUUID();
+    room.players.push(createWordlePlayer(playerId, sanitizeName(body.name, 'Friend'), false));
+    room.updatedAt = Date.now();
+    broadcastWordleRoom(room);
+    return sendJson(res, 200, { playerId, room: publicWordleRoomState(room, playerId) });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/wordle/stream') {
+    const code = String(urlObj.searchParams.get('code') || '').trim();
+    const playerId = String(urlObj.searchParams.get('playerId') || '').trim();
+    const room = wordleRooms.get(code);
+    if (!room) return sendJson(res, 404, { error: 'Room not found.' });
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+
+    const player = room.players.find((p) => p.id === playerId);
+    if (player && !player.connected) {
+      player.connected = true;
+      broadcastWordleRoom(room);
+    }
+
+    const clientEntry = { res, playerId };
+    room.clients.add(clientEntry);
+    res.write(`event: room\ndata: ${JSON.stringify(publicWordleRoomState(room, playerId))}\n\n`);
+
+    req.on('close', () => {
+      room.clients.delete(clientEntry);
+      if (player) {
+        player.connected = false;
+        room.updatedAt = Date.now();
+        broadcastWordleRoom(room);
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/wordle/start') {
+    const body = await readJsonBody(req);
+    const room = wordleRooms.get(String(body.code || '').trim());
+    if (!room) return sendJson(res, 404, { error: 'Room not found.' });
+    const player = room.players.find((p) => p.id === body.playerId);
+    if (!player || !player.isHost) return sendJson(res, 403, { error: 'Only the host can start.' });
+    if (room.players.length < 2) return sendJson(res, 400, { error: 'Waiting for your friend to join first.' });
+    if (room.status !== 'waiting') return sendJson(res, 409, { error: 'Duel already starting.' });
+
+    beginWordleCountdown(room);
+    return sendJson(res, 200, { room: publicWordleRoomState(room, player.id) });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/wordle/guess') {
+    const body = await readJsonBody(req);
+    const room = wordleRooms.get(String(body.code || '').trim());
+    if (!room) return sendJson(res, 404, { error: 'Room not found.' });
+    if (room.status !== 'playing') return sendJson(res, 409, { error: 'Match is not active.' });
+
+    const player = room.players.find((p) => p.id === body.playerId);
+    if (!player) return sendJson(res, 404, { error: 'Player not found.' });
+    if (player.finished || player.guesses.length >= 6) {
+      return sendJson(res, 409, { error: 'Your board is already complete.' });
+    }
+
+    const guess = String(body.guess || '').trim().toLowerCase();
+    if (!/^[a-z]{5}$/.test(guess)) {
+      return sendJson(res, 400, { error: 'Not enough letters' });
+    }
+    if (!WORDLE_VALID.has(guess)) {
+      return sendJson(res, 400, { error: 'Not in word list' });
+    }
+
+    const evals = evaluateWordleGuess(guess, room.secretWord);
+    player.guesses.push({ word: guess, evals });
+    room.updatedAt = Date.now();
+
+    const now = Date.now();
+    if (guess === room.secretWord) {
+      player.solved = true;
+      player.finished = true;
+      player.elapsedMs = Math.max(100, now - (room.startedAt || now));
+    } else if (player.guesses.length >= 6) {
+      player.solved = false;
+      player.finished = true;
+      player.elapsedMs = Math.max(100, now - (room.startedAt || now));
+    }
+
+    const opp = room.players.find((p) => p.id !== player.id);
+    if (opp && opp.solved && !player.finished && player.guesses.length >= opp.guesses.length) {
+      // Opponent already solved in fewer guesses than player can now match
+      player.finished = true;
+      player.elapsedMs = Math.max(100, now - (room.startedAt || now));
+    }
+
+    if (room.players.length >= 2 && room.players.every((p) => p.finished)) {
+      finalizeWordleMatch(room, null, 'completed');
+    } else {
+      broadcastWordleRoom(room);
+    }
+
+    return sendJson(res, 200, {
+      evals,
+      room: publicWordleRoomState(room, player.id)
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/wordle/rematch') {
+    const body = await readJsonBody(req);
+    const room = wordleRooms.get(String(body.code || '').trim());
+    if (!room) return sendJson(res, 404, { error: 'Room not found.' });
+    const player = room.players.find((p) => p.id === body.playerId);
+    if (!player) return sendJson(res, 404, { error: 'Player not found.' });
+    if (room.players.length < 2) return sendJson(res, 400, { error: 'Your friend left the room.' });
+
+    player.rematchReady = true;
+    room.updatedAt = Date.now();
+    if (room.players.every((p) => p.rematchReady)) {
+      beginWordleCountdown(room);
+    } else {
+      broadcastWordleRoom(room);
+    }
+    return sendJson(res, 200, { room: publicWordleRoomState(room, player.id) });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/wordle/leave') {
+    const body = await readJsonBody(req);
+    const code = String(body.code || '').trim();
+    const room = wordleRooms.get(code);
+    if (!room) return sendJson(res, 200, { ok: true });
+
+    const idx = room.players.findIndex((p) => p.id === body.playerId);
+    if (idx !== -1) {
+      const leaving = room.players[idx];
+      room.players.splice(idx, 1);
+      if (room.players.length === 0) {
+        clearRoomTimers(room);
+        wordleRooms.delete(code);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (room.status === 'playing' || room.status === 'countdown') {
+        finalizeWordleMatch(room, room.players[0].id, 'opponent_left');
+      } else {
+        if (leaving.isHost && room.players[0]) {
+          room.players[0].isHost = true;
+        }
+        room.status = 'waiting';
+        room.players[0].rematchReady = false;
+        broadcastWordleRoom(room);
+      }
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return sendJson(res, 404, { error: 'Wordle API endpoint not found' });
+}
+
 async function handleApi(req, res, urlObj) {
   const pathname = urlObj.pathname;
+
+  if (pathname.startsWith('/api/wordle/')) {
+    return handleWordleApi(req, res, urlObj);
+  }
 
   // POST /api/pvp/create
   if (req.method === 'POST' && pathname === '/api/pvp/create') {
     const body = await readJsonBody(req);
-    const code = generateRoomCode();
+    const code = generateRoomCode(rooms);
     if (!code) {
       return sendJson(res, 503, { error: 'Rooms temporarily full. Please try again.' });
     }
@@ -498,7 +882,13 @@ async function handleApi(req, res, urlObj) {
 
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const reqPath = urlObj.pathname === '/' ? '/index.html' : urlObj.pathname;
+  let reqPath = urlObj.pathname;
+
+  if (reqPath === '/') {
+    reqPath = '/index.html';
+  } else if (reqPath === '/wordle' || reqPath === '/wordle/') {
+    reqPath = '/wordle.html';
+  }
 
   if (urlObj.pathname.startsWith('/api/')) {
     try {
@@ -528,9 +918,12 @@ const server = http.createServer(async (req, res) => {
       res.end('Internal server error');
       return;
     }
-    const cacheHeader = targetFile === 'sw.js' || targetFile === 'index.html'
-      ? 'no-cache'
-      : 'public, max-age=3600';
+    let cacheHeader = 'public, max-age=3600';
+    if (targetFile === 'sw.js' || targetFile === 'index.html' || targetFile === 'wordle.html') {
+      cacheHeader = 'no-cache';
+    } else if (targetFile === 'wordle-dict.json') {
+      cacheHeader = 'public, max-age=604800, immutable';
+    }
 
     res.writeHead(200, {
       'Content-Type': contentType,

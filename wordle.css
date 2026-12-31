@@ -1,0 +1,465 @@
+:root {
+  --tile-absent: #7D837E;
+  --tile-present: #C68B2C;
+  --tile-correct: #487857;
+  --tile-ink: #FFFFFF;
+}
+
+[data-theme="dark"] {
+  --tile-absent: #3B423D;
+  --tile-present: #C48F35;
+  --tile-correct: #5A966A;
+  --tile-ink: #FFFFFF;
+}
+
+/* ==================== SETUP CARDS ==================== */
+.w-intro-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.w-rules-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.w-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.w-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.w-swatch--correct { background: var(--tile-correct); }
+.w-swatch--present { background: var(--tile-present); }
+.w-swatch--absent { background: var(--tile-absent); }
+
+.w-duel-explain {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.w-setup-footer {
+  padding-top: 14px;
+}
+
+.w-setup-footer .btn {
+  width: 100%;
+}
+
+/* ==================== GAME VIEW (100DVH NO SCROLL) ==================== */
+.view--wordle-game {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  justify-content: space-between;
+  gap: 6px;
+  touch-action: manipulation;
+}
+
+.w-duel-hud {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.w-opp-status {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.w-opp-minigrid {
+  display: grid;
+  grid-template-rows: repeat(6, 5px);
+  gap: 2px;
+}
+
+.w-mini-row {
+  display: grid;
+  grid-template-columns: repeat(5, 5px);
+  gap: 2px;
+}
+
+.w-mini-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 1.5px;
+  background: var(--border-strong);
+}
+
+.w-mini-dot.correct { background: var(--tile-correct); }
+.w-mini-dot.present { background: var(--tile-present); }
+.w-mini-dot.absent { background: var(--tile-absent); }
+
+.w-toast {
+  align-self: center;
+  min-height: 24px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  text-align: center;
+  transition: opacity 110ms ease, background-color 110ms ease;
+}
+
+.w-toast.is-active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* ==================== 6x5 BOARD ==================== */
+.w-board-stage {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.w-board {
+  display: grid;
+  grid-template-rows: repeat(6, 1fr);
+  gap: 6px;
+  width: min(100cqw, calc(100cqh * 5 / 6), 340px);
+  height: min(100cqh, calc(100cqw * 6 / 5), 408px);
+}
+
+.w-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.w-row.is-shake {
+  animation: gentleShake 170ms ease-in-out;
+}
+
+.w-tile {
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--bg-elevated);
+  font-family: var(--font-num);
+  font-size: clamp(1.35rem, 5.2vw, 1.85rem);
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  user-select: none;
+  transition: border-color 80ms ease, background-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+
+.w-tile.has-letter {
+  border-color: var(--ink-secondary);
+  animation: tilePop 90ms var(--ease-zen);
+}
+
+@keyframes tilePop {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+.w-tile.is-revealed {
+  color: var(--tile-ink);
+  animation: tileReveal 210ms var(--ease-zen);
+}
+
+@keyframes tileReveal {
+  0% { transform: scaleY(0.82); }
+  60% { transform: scaleY(1.04); }
+  100% { transform: scaleY(1); }
+}
+
+.w-tile.correct {
+  background: var(--tile-correct);
+  border-color: var(--tile-correct);
+}
+
+.w-tile.present {
+  background: var(--tile-present);
+  border-color: var(--tile-present);
+}
+
+.w-tile.absent {
+  background: var(--tile-absent);
+  border-color: var(--tile-absent);
+}
+
+/* ==================== BUILT-IN QWERTY KEYBOARD ==================== */
+.w-keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 100%;
+  padding-top: 2px;
+}
+
+.w-kb-row {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+}
+
+.w-kb-row--mid {
+  padding: 0 14px;
+}
+
+.w-key {
+  flex: 1;
+  min-width: 0;
+  height: clamp(46px, 6.8dvh, 56px);
+  padding: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.w-key--wide {
+  flex: 1.55;
+}
+
+.w-key-face {
+  width: 100%;
+  height: calc(100% - 3px);
+  border-radius: 9px;
+  background: var(--key-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 2.5px 0 var(--key-lip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-num);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ink);
+  transition: transform 35ms ease-out, box-shadow 35ms ease-out, background-color 110ms ease, color 110ms ease;
+}
+
+.w-key--enter .w-key-face {
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  background: var(--sage);
+  border-color: var(--sage-dark);
+  box-shadow: 0 2.5px 0 var(--sage-dark);
+  color: #FFFFFF;
+}
+
+.w-key--util .w-key-face {
+  background: var(--key-util-bg);
+  box-shadow: 0 2.5px 0 var(--key-util-lip);
+  color: var(--ink-secondary);
+}
+
+.w-key.is-pressed .w-key-face,
+.w-key:active .w-key-face {
+  transform: translateY(2px);
+  box-shadow: 0 0.5px 0 var(--key-lip);
+}
+
+.w-key--enter.is-pressed .w-key-face,
+.w-key--enter:active .w-key-face {
+  box-shadow: 0 0.5px 0 var(--sage-dark);
+}
+
+.w-key--util.is-pressed .w-key-face,
+.w-key--util:active .w-key-face {
+  box-shadow: 0 0.5px 0 var(--key-util-lip);
+}
+
+.w-key.correct .w-key-face {
+  background: var(--tile-correct);
+  border-color: var(--tile-correct);
+  color: #FFFFFF;
+}
+
+.w-key.present .w-key-face {
+  background: var(--tile-present);
+  border-color: var(--tile-present);
+  color: #FFFFFF;
+}
+
+.w-key.absent .w-key-face {
+  background: var(--tile-absent);
+  border-color: var(--tile-absent);
+  color: #FFFFFF;
+  opacity: 0.78;
+}
+
+/* ==================== WORDLE SUMMARY ==================== */
+.w-reveal-pill {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.w-reveal-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.w-reveal-word {
+  font-family: var(--font-num);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.w-duel-boards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.w-duel-board-card {
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.w-duel-board-card.is-winner {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+}
+
+.w-duel-card-meta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.w-mini-board-words {
+  display: grid;
+  gap: 3px;
+}
+
+.w-mini-word-row {
+  display: grid;
+  grid-template-columns: repeat(5, 22px);
+  gap: 3px;
+}
+
+.w-mini-word-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-family: var(--font-num);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  background: var(--bg-muted);
+}
+
+.w-mini-word-tile.correct { background: var(--tile-correct); }
+.w-mini-word-tile.present { background: var(--tile-present); }
+.w-mini-word-tile.absent { background: var(--tile-absent); }
+
+.w-dist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.w-dist-row {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-num);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.w-dist-track {
+  height: 24px;
+  border-radius: 7px;
+  background: var(--bg-muted);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.w-dist-bar {
+  height: 100%;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--tile-absent);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 0.78rem;
+}
+
+.w-dist-bar.is-highlight {
+  background: var(--sage);
+}
+
+@media (max-height: 690px) {
+  .w-board {
+    gap: 4px;
+    max-height: 330px;
+  }
+  .w-row {
+    gap: 4px;
+  }
+  .w-key {
+    height: clamp(40px, 6.2dvh, 48px);
+  }
+}
+
+@media (min-width: 640px) {
+  .view--wordle-game {
+    height: calc(100dvh - 32px);
+    max-height: 780px;
+  }
+}

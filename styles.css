@@ -190,6 +190,7 @@ input:focus-visible {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   color: var(--ink-secondary);
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

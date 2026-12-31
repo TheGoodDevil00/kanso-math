@@ -1,10 +1,14 @@
-const CACHE_NAME = 'kanso-math-v2';
+const CACHE_NAME = 'kanso-math-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './tips.js',
   './app.js',
+  './wordle',
+  './wordle.css',
+  './wordle.js',
+  './wordle-dict.json',
   './icon.svg',
   './manifest.webmanifest'
 ];
