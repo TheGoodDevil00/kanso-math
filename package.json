@@ -1,0 +1,12 @@
+{
+  "name": "kanso-math",
+  "version": "1.0.0",
+  "description": "Calm, zero-lag endless mental arithmetic trainer optimized for Android and iOS browsers",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
