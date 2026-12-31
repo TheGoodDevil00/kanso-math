@@ -11,10 +11,10 @@
   };
 
   const DIGIT_LABELS = {
-    1: 'Up to 1 digit (2–9)',
-    2: 'Up to 2 digits (1–99)',
-    3: 'Up to 3 digits (1–999)',
-    4: 'Up to 4 digits (1–9999)'
+    1: '2–9',
+    2: '1–99',
+    3: '1–999',
+    4: '1–9999'
   };
 
   const FORMAT_LABELS = {
@@ -33,7 +33,8 @@
       autoSubmit: true,
       showTimer: true,
       sound: true,
-      theme: 'light',
+      theme: 'dark',
+      themeExplicit: false,
       playerName: '',
       pvpFormat: 'sprint15'
     },
@@ -60,7 +61,7 @@
       summary: document.getElementById('view-summary'),
       tips: document.getElementById('view-tips')
     },
-    modeTabs: Array.from(document.querySelectorAll('.mode-tab')),
+    modeTabs: Array.from(document.querySelectorAll('button.mode-tab')),
     pvpEntryCard: document.getElementById('pvp-entry-card'),
     pvpNameInput: document.getElementById('pvp-name'),
     pvpJoinCodeInput: document.getElementById('pvp-join-code'),
@@ -254,8 +255,9 @@
           if (typeof parsed.config.sound === 'boolean') {
             state.config.sound = parsed.config.sound;
           }
-          if (parsed.config.theme === 'dark' || parsed.config.theme === 'light') {
+          if (parsed.config.themeExplicit && (parsed.config.theme === 'dark' || parsed.config.theme === 'light')) {
             state.config.theme = parsed.config.theme;
+            state.config.themeExplicit = true;
           }
           if (typeof parsed.config.playerName === 'string') {
             state.config.playerName = parsed.config.playerName.slice(0, 18);
@@ -267,8 +269,6 @@
         if (parsed.lastSession) {
           state.lastSession = parsed.lastSession;
         }
-      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        state.config.theme = 'dark';
       }
     } catch (_) {}
   }
@@ -441,7 +441,7 @@
     const isPvp = state.playMode === 'pvp';
     els.pvpEntryCard.hidden = !isPvp;
     els.rowShowTimer.hidden = isPvp;
-    els.btnStartLabel.textContent = isPvp ? 'Create 4-Digit Room' : 'Start Session';
+    els.btnStartLabel.textContent = isPvp ? 'Create room' : 'Start';
     els.pvpNameInput.value = state.config.playerName;
 
     els.formatPills.forEach((pill) => {
@@ -457,7 +457,7 @@
     });
 
     const allSelected = state.config.ops.length === 4;
-    els.btnOpsAll.textContent = allSelected ? 'All active' : 'Select all';
+    els.btnOpsAll.textContent = allSelected ? 'All' : 'Select all';
 
     els.digitPills.forEach((pill) => {
       const val = Number(pill.dataset.digits);
@@ -477,7 +477,7 @@
       const s = state.lastSession;
       els.lastSessionBanner.hidden = false;
       els.lastSessionText.textContent =
-        `Last session: ${s.solved} solved · ${s.accuracy}% accuracy · ${s.avgSeconds}s avg`;
+        `Last: ${s.solved} solved · ${s.accuracy}% · ${s.avgSeconds}s`;
     } else {
       els.lastSessionBanner.hidden = true;
     }
@@ -960,17 +960,18 @@
       els.statStreak.textContent = String(sess.streak);
     }
 
-    if (sess.streak >= 10) {
-      els.streakBadge.classList.add('is-hot');
-      els.streakBadgeText.textContent = `${sess.streak} in a row · Calm flow`;
-    } else if (sess.streak >= 4) {
+    if (sess.streak >= 3) {
+      els.streakBadge.hidden = false;
       els.streakBadge.classList.add('is-hot');
       els.streakBadgeText.textContent = `${sess.streak} streak`;
-    } else {
+    } else if (sess.isDuel) {
+      els.streakBadge.hidden = false;
       els.streakBadge.classList.remove('is-hot');
-      els.streakBadgeText.textContent = sess.isDuel
-        ? (sess.duelFormat === 'sprint15' ? `Race to ${sess.targetSolved}` : FORMAT_LABELS[sess.duelFormat])
-        : 'Steady focus';
+      els.streakBadgeText.textContent = sess.duelFormat === 'sprint15'
+        ? `First to ${sess.targetSolved}`
+        : FORMAT_LABELS[sess.duelFormat];
+    } else {
+      els.streakBadge.hidden = true;
     }
   }
 
@@ -1052,7 +1053,7 @@
     els.answerBox.classList.add('is-wrong');
     playTone('wrong');
     haptic(18);
-    setFeedback('Not quite — adjust or tap skip', 'error');
+    setFeedback('Try again', 'error');
 
     sess.currentTyped = '';
     els.answerText.textContent = '';
@@ -1284,15 +1285,15 @@
     const iWon = room.winnerId && room.winnerId === myId;
     const isTie = !room.winnerId;
 
-    els.summaryKicker.textContent = `1v1 Duel · Room ${room.code}`;
+    els.summaryKicker.textContent = `1v1 · Room ${room.code}`;
     if (room.winReason === 'opponent_left') {
-      els.summaryHeadline.textContent = iWon ? 'Friend left — You win!' : 'Duel ended.';
+      els.summaryHeadline.textContent = iWon ? 'You win' : 'Ended';
     } else if (isTie) {
-      els.summaryHeadline.textContent = 'Dead even tie.';
+      els.summaryHeadline.textContent = 'Tie';
     } else if (iWon) {
-      els.summaryHeadline.textContent = 'You won the duel!';
+      els.summaryHeadline.textContent = 'You win';
     } else {
-      els.summaryHeadline.textContent = `${opp ? opp.name : 'Friend'} took this round.`;
+      els.summaryHeadline.textContent = `${opp ? opp.name : 'Friend'} wins`;
     }
 
     const opSymbols = room.config.ops.map((op) => OP_META[op].symbol).join(' ');
@@ -1317,7 +1318,7 @@
       els.duelResOppAcc.textContent = oppAcc;
       els.duelResOppAvg.textContent = oppAvg;
     } else {
-      els.duelResOppName.textContent = 'Left room';
+      els.duelResOppName.textContent = 'Left';
       els.duelResOppSolved.textContent = '—';
       els.duelResOppAcc.textContent = '—';
       els.duelResOppAvg.textContent = '—';
@@ -1330,7 +1331,7 @@
 
     if (solved >= 2) {
       els.sumPaceBar.hidden = false;
-      els.sumPace.textContent = `${pacePerMin} problems / min`;
+      els.sumPace.textContent = `${pacePerMin} / min`;
     } else {
       els.sumPaceBar.hidden = true;
     }
@@ -1370,20 +1371,11 @@
       ? Math.round((solved / (totalElapsedMs / 60000)) * 10) / 10
       : 0;
 
-    els.summaryKicker.textContent = 'Session Overview';
+    els.summaryKicker.textContent = 'Summary';
     els.sumDuelSection.hidden = true;
     els.summaryFooterSolo.hidden = false;
     els.summaryFooterDuel.hidden = true;
-
-    if (solved === 0) {
-      els.summaryHeadline.textContent = 'Warm-up paused.';
-    } else if (accuracy >= 95 && solved >= 15) {
-      els.summaryHeadline.textContent = 'Effortless precision.';
-    } else if (accuracy >= 85) {
-      els.summaryHeadline.textContent = 'Calm, steady flow.';
-    } else {
-      els.summaryHeadline.textContent = 'Good mental workout.';
-    }
+    els.summaryHeadline.textContent = solved === 0 ? 'Session ended' : 'Session complete';
 
     const opSymbols = sess.ops.map((op) => OP_META[op].symbol).join(' ');
     els.summaryMeta.textContent =
@@ -1396,7 +1388,7 @@
 
     if (solved >= 2) {
       els.sumPaceBar.hidden = false;
-      els.sumPace.textContent = `${pacePerMin} problems / min`;
+      els.sumPace.textContent = `${pacePerMin} / min`;
     } else {
       els.sumPaceBar.hidden = true;
     }
@@ -1583,6 +1575,7 @@
     // Theme & Sound
     function toggleTheme() {
       state.config.theme = state.config.theme === 'dark' ? 'light' : 'dark';
+      state.config.themeExplicit = true;
       playTone('tap');
       applyTheme();
       saveState();

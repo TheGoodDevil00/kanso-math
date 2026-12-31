@@ -1,15 +1,21 @@
 :root {
-  --tile-absent: #7D837E;
-  --tile-present: #C68B2C;
-  --tile-correct: #487857;
+  --tile-absent: #787C7E;
+  --tile-present: #C9B458;
+  --tile-correct: #6AAA64;
   --tile-ink: #FFFFFF;
+  --w-key-bg: #D3D6DA;
+  --w-key-lip: #B6BAC0;
+  --w-key-ink: #1A1A1B;
 }
 
 [data-theme="dark"] {
-  --tile-absent: #3B423D;
-  --tile-present: #C48F35;
-  --tile-correct: #5A966A;
+  --tile-absent: #3A3A3C;
+  --tile-present: #B59F3B;
+  --tile-correct: #538D4E;
   --tile-ink: #FFFFFF;
+  --w-key-bg: #818384;
+  --w-key-lip: #5A5C5E;
+  --w-key-ink: #FFFFFF;
 }
 
 /* ==================== SETUP CARDS ==================== */
@@ -61,21 +67,22 @@
 }
 
 .w-setup-footer {
-  padding-top: 14px;
+  flex-shrink: 0;
+  padding-top: clamp(8px, calc(var(--app-h) * 0.015), 14px);
 }
 
 .w-setup-footer .btn {
   width: 100%;
 }
 
-/* ==================== GAME VIEW (100DVH NO SCROLL) ==================== */
+/* ==================== GAME VIEW (--app-h NO SCROLL) ==================== */
 .view--wordle-game {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h);
+  max-height: var(--app-h);
   overflow: hidden;
-  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  padding: max(8px, env(safe-area-inset-top)) clamp(8px, 2.8vw, 14px) max(8px, env(safe-area-inset-bottom));
   justify-content: space-between;
-  gap: 6px;
+  gap: clamp(3px, calc(var(--app-h) * 0.008), 6px);
   touch-action: manipulation;
 }
 
@@ -121,13 +128,14 @@
 
 .w-toast {
   align-self: center;
-  min-height: 24px;
-  padding: 3px 12px;
+  min-height: 22px;
+  padding: 2px 12px;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--ink-secondary);
   text-align: center;
+  flex-shrink: 0;
   transition: opacity 110ms ease, background-color 110ms ease;
 }
 
@@ -150,15 +158,15 @@
 .w-board {
   display: grid;
   grid-template-rows: repeat(6, 1fr);
-  gap: 6px;
-  width: min(100cqw, calc(100cqh * 5 / 6), 340px);
-  height: min(100cqh, calc(100cqw * 6 / 5), 408px);
+  gap: clamp(4px, calc(var(--app-h) * 0.008), 6px);
+  width: min(100cqw, calc(100cqh * 5 / 6), 360px);
+  height: min(100cqh, calc(100cqw * 6 / 5), 432px);
 }
 
 .w-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  gap: clamp(4px, calc(var(--app-h) * 0.008), 6px);
 }
 
 .w-row.is-shake {
@@ -166,11 +174,11 @@
 }
 
 .w-tile {
-  border-radius: 10px;
-  border: 2px solid var(--border);
-  background: var(--bg-elevated);
+  border-radius: 6px;
+  border: 2px solid var(--border-strong);
+  background: transparent;
   font-family: var(--font-num);
-  font-size: clamp(1.35rem, 5.2vw, 1.85rem);
+  font-size: clamp(1.15rem, min(5.4vw, calc(var(--app-h) * 0.04)), 1.9rem);
   font-weight: 800;
   text-transform: uppercase;
   color: var(--ink);
@@ -180,9 +188,17 @@
   transition: border-color 80ms ease, background-color 120ms ease, color 120ms ease, transform 80ms ease;
 }
 
+[data-theme="dark"] .w-tile {
+  border-color: #3A3A3C;
+}
+
 .w-tile.has-letter {
   border-color: var(--ink-secondary);
   animation: tilePop 90ms var(--ease-zen);
+}
+
+[data-theme="dark"] .w-tile.has-letter {
+  border-color: #565758;
 }
 
 @keyframes tilePop {
@@ -221,7 +237,7 @@
 .w-keyboard {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: clamp(5px, calc(var(--app-h) * 0.009), 7px);
   flex-shrink: 0;
   width: 100%;
   padding-top: 2px;
@@ -229,18 +245,18 @@
 
 .w-kb-row {
   display: flex;
-  gap: 5px;
+  gap: clamp(3px, 1.1vw, 5px);
   justify-content: center;
 }
 
 .w-kb-row--mid {
-  padding: 0 14px;
+  padding: 0 clamp(8px, 3vw, 14px);
 }
 
 .w-key {
   flex: 1;
   min-width: 0;
-  height: clamp(46px, 6.8dvh, 56px);
+  height: clamp(38px, calc(var(--app-h) * 0.068), 58px);
   padding: 0;
   touch-action: manipulation;
   user-select: none;
@@ -253,69 +269,51 @@
 
 .w-key-face {
   width: 100%;
-  height: calc(100% - 3px);
-  border-radius: 9px;
-  background: var(--key-bg);
-  border: 1px solid var(--border);
-  box-shadow: 0 2.5px 0 var(--key-lip);
+  height: calc(100% - 2px);
+  border-radius: 7px;
+  background: var(--w-key-bg);
+  box-shadow: 0 2px 0 var(--w-key-lip);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-num);
-  font-size: 0.98rem;
+  font-size: clamp(0.85rem, calc(var(--app-h) * 0.02), 1rem);
   font-weight: 800;
-  color: var(--ink);
+  color: var(--w-key-ink);
   transition: transform 35ms ease-out, box-shadow 35ms ease-out, background-color 110ms ease, color 110ms ease;
 }
 
 .w-key--enter .w-key-face {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   letter-spacing: 0.03em;
-  background: var(--sage);
-  border-color: var(--sage-dark);
-  box-shadow: 0 2.5px 0 var(--sage-dark);
-  color: #FFFFFF;
 }
 
 .w-key--util .w-key-face {
-  background: var(--key-util-bg);
-  box-shadow: 0 2.5px 0 var(--key-util-lip);
-  color: var(--ink-secondary);
+  color: var(--w-key-ink);
 }
 
 .w-key.is-pressed .w-key-face,
 .w-key:active .w-key-face {
-  transform: translateY(2px);
-  box-shadow: 0 0.5px 0 var(--key-lip);
-}
-
-.w-key--enter.is-pressed .w-key-face,
-.w-key--enter:active .w-key-face {
-  box-shadow: 0 0.5px 0 var(--sage-dark);
-}
-
-.w-key--util.is-pressed .w-key-face,
-.w-key--util:active .w-key-face {
-  box-shadow: 0 0.5px 0 var(--key-util-lip);
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 var(--w-key-lip);
 }
 
 .w-key.correct .w-key-face {
   background: var(--tile-correct);
-  border-color: var(--tile-correct);
+  box-shadow: 0 2px 0 #3A6636;
   color: #FFFFFF;
 }
 
 .w-key.present .w-key-face {
   background: var(--tile-present);
-  border-color: var(--tile-present);
+  box-shadow: 0 2px 0 #8A782A;
   color: #FFFFFF;
 }
 
 .w-key.absent .w-key-face {
   background: var(--tile-absent);
-  border-color: var(--tile-absent);
+  box-shadow: 0 2px 0 #262628;
   color: #FFFFFF;
-  opacity: 0.78;
 }
 
 /* ==================== WORDLE SUMMARY ==================== */
@@ -444,22 +442,9 @@
   background: var(--sage);
 }
 
-@media (max-height: 690px) {
-  .w-board {
-    gap: 4px;
-    max-height: 330px;
-  }
-  .w-row {
-    gap: 4px;
-  }
-  .w-key {
-    height: clamp(40px, 6.2dvh, 48px);
-  }
-}
-
 @media (min-width: 640px) {
   .view--wordle-game {
-    height: calc(100dvh - 32px);
-    max-height: 780px;
+    height: min(calc(var(--app-h) - 32px), 800px);
+    max-height: min(calc(var(--app-h) - 32px), 800px);
   }
 }

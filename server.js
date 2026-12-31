@@ -918,10 +918,8 @@ const server = http.createServer(async (req, res) => {
       res.end('Internal server error');
       return;
     }
-    let cacheHeader = 'public, max-age=3600';
-    if (targetFile === 'sw.js' || targetFile === 'index.html' || targetFile === 'wordle.html') {
-      cacheHeader = 'no-cache';
-    } else if (targetFile === 'wordle-dict.json') {
+    let cacheHeader = 'no-cache';
+    if (targetFile === 'wordle-dict.json' || targetFile === 'icon.svg') {
       cacheHeader = 'public, max-age=604800, immutable';
     }
 

@@ -12,7 +12,8 @@
   const state = {
     view: 'setup',
     playMode: 'solo', // 'solo' | 'pvp'
-    theme: 'light',
+    theme: 'dark',
+    themeExplicit: false,
     sound: true,
     playerName: '',
     dict: {
@@ -60,7 +61,6 @@
     pvpJoinCode: document.getElementById('w-pvp-join-code'),
     btnPvpJoin: document.getElementById('w-btn-pvp-join'),
     pvpError: document.getElementById('w-pvp-error'),
-    dictText: document.getElementById('w-dict-text'),
     btnStart: document.getElementById('w-btn-start'),
     btnStartLabel: document.getElementById('w-btn-start-label'),
 
@@ -170,8 +170,9 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed.config) {
-          if (parsed.config.theme === 'dark' || parsed.config.theme === 'light') {
+          if (parsed.config.themeExplicit && (parsed.config.theme === 'dark' || parsed.config.theme === 'light')) {
             state.theme = parsed.config.theme;
+            state.themeExplicit = true;
           }
           if (typeof parsed.config.sound === 'boolean') {
             state.sound = parsed.config.sound;
@@ -180,8 +181,6 @@
             state.playerName = parsed.config.playerName.slice(0, 18);
           }
         }
-      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        state.theme = 'dark';
       }
     } catch (_) {}
 
@@ -204,6 +203,7 @@
       const parsed = raw ? JSON.parse(raw) : { config: {} };
       parsed.config = parsed.config || {};
       parsed.config.theme = state.theme;
+      parsed.config.themeExplicit = state.themeExplicit;
       parsed.config.sound = state.sound;
       parsed.config.playerName = state.playerName;
       localStorage.setItem(MATH_STORAGE_KEY, JSON.stringify(parsed));
@@ -228,16 +228,12 @@
   }
 
   // ==================== DICTIONARY CACHE (LOCALSTORAGE + FETCH) ====================
-  function hydrateDictionary(data, fromCache) {
+  function hydrateDictionary(data) {
     const answers = data.answers ? data.answers.split(' ') : [];
     const allowed = data.allowed ? data.allowed.split(' ') : [];
     state.dict.answers = answers;
     state.dict.validSet = new Set([...answers, ...allowed]);
     state.dict.ready = answers.length > 0;
-    const total = state.dict.validSet.size.toLocaleString();
-    els.dictText.textContent = fromCache
-      ? `${total} 5-letter words ready (cached in browser storage)`
-      : `${total} 5-letter words loaded & cached`;
   }
 
   async function initDictionary() {
@@ -246,7 +242,7 @@
       if (cachedRaw) {
         const cached = JSON.parse(cachedRaw);
         if (cached && cached.version === DICT_VERSION && cached.answers) {
-          hydrateDictionary(cached, true);
+          hydrateDictionary(cached);
           return;
         }
       }
@@ -256,13 +252,11 @@
       const res = await fetch('./wordle-dict.json');
       if (!res.ok) throw new Error('Dictionary fetch failed');
       const data = await res.json();
-      hydrateDictionary(data, false);
+      hydrateDictionary(data);
       try {
         localStorage.setItem(DICT_STORAGE_KEY, JSON.stringify(data));
       } catch (_) {}
-    } catch (err) {
-      els.dictText.textContent = 'Could not load dictionary. Check connection and refresh.';
-    }
+    } catch (_) {}
   }
 
   // ==================== VIEWS & SETUP ====================
@@ -300,7 +294,7 @@
     const isPvp = state.playMode === 'pvp';
     els.soloCard.hidden = isPvp;
     els.pvpCard.hidden = !isPvp;
-    els.btnStartLabel.textContent = isPvp ? 'Create 4-Digit Room' : 'Play Wordle';
+    els.btnStartLabel.textContent = isPvp ? 'Create room' : 'Play';
     els.pvpName.value = state.playerName;
 
     const s = state.stats;
@@ -490,13 +484,13 @@
     }
     saveStats();
 
-    els.sumKicker.textContent = 'Solo Wordle';
+    els.sumKicker.textContent = 'Wordle';
     if (won) {
       els.sumHeadline.textContent = PRAISE[Math.min(g.row, PRAISE.length - 1)];
     } else if (gaveUp) {
-      els.sumHeadline.textContent = 'Word revealed.';
+      els.sumHeadline.textContent = 'Revealed';
     } else {
-      els.sumHeadline.textContent = 'Next round awaits.';
+      els.sumHeadline.textContent = 'Missed';
     }
     els.sumWord.textContent = g.secret.toUpperCase();
     els.sumDuelBoards.hidden = true;
@@ -841,18 +835,18 @@
     const iWon = room.winnerId && room.winnerId === myId;
     const isTie = !room.winnerId;
 
-    els.sumKicker.textContent = `1v1 Wordle · Room ${room.code}`;
+    els.sumKicker.textContent = `Room ${room.code}`;
     if (room.winReason === 'opponent_left') {
-      els.sumHeadline.textContent = iWon ? 'Friend left — You win!' : 'Duel ended.';
+      els.sumHeadline.textContent = iWon ? 'You win' : 'Ended';
     } else if (room.winReason === 'both_missed') {
-      els.sumHeadline.textContent = 'Stumped both players.';
+      els.sumHeadline.textContent = 'Missed';
     } else if (isTie) {
-      els.sumHeadline.textContent = 'Dead even tie!';
+      els.sumHeadline.textContent = 'Tie';
     } else if (iWon) {
       playTone('win');
-      els.sumHeadline.textContent = 'You won the Wordle duel!';
+      els.sumHeadline.textContent = 'You win';
     } else {
-      els.sumHeadline.textContent = `${opp ? opp.name : 'Friend'} solved it first.`;
+      els.sumHeadline.textContent = `${opp ? opp.name : 'Friend'} wins`;
     }
 
     els.sumWord.textContent = (room.secretWord || '?????').toUpperCase();
@@ -1000,6 +994,7 @@
   function bindEvents() {
     function toggleTheme() {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      state.themeExplicit = true;
       playTone('tap');
       applyTheme();
       saveSharedPrefs();
